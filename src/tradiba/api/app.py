@@ -24,7 +24,6 @@ from tradiba.api.auth import routes as auth_routes
 from tradiba.api.exceptions import APIError, api_error_handler, global_exception_handler
 from tradiba.api import websocket as ws_module
 
-
 from contextlib import asynccontextmanager
 
 @asynccontextmanager
@@ -43,7 +42,7 @@ def create_app() -> FastAPI:
         redoc_url="/redoc",
         lifespan=lifespan,
     )
-    
+
     app.add_middleware(
         CORSMiddleware,
         allow_origins=["*"],
@@ -51,24 +50,20 @@ def create_app() -> FastAPI:
         allow_methods=["*"],
         allow_headers=["*"],
     )
-    
-    # Rate Limiting
+
     app.state.limiter = limiter
-    app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler) # type: ignore
+    app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)  # type: ignore
     app.add_middleware(SlowAPIMiddleware)
 
-    # Security Headers Middleware
     @app.middleware("http")
     async def set_secure_headers(request: Request, call_next):
         response = await call_next(request)
         secure_headers.set_headers(response)
         return response
-        
-    # Exception Handlers
-    app.add_exception_handler(APIError, api_error_handler) # type: ignore
-    app.add_exception_handler(Exception, global_exception_handler) # type: ignore
 
-    # Routers
+    app.add_exception_handler(APIError, api_error_handler)  # type: ignore
+    app.add_exception_handler(Exception, global_exception_handler)  # type: ignore
+
     app.include_router(auth_routes.router)
     app.include_router(health.router)
     app.include_router(metrics.router)
@@ -83,19 +78,30 @@ def create_app() -> FastAPI:
     @app.websocket("/ws")
     async def websocket_endpoint(websocket: WebSocket):
         if not ws_module.ws_manager:
-            await websocket.close()
+            await websocket.close(code=1013, reason="WebSocket manager is starting")
             return
-            
+
         await ws_module.ws_manager.connect(websocket)
         try:
             while True:
-                # Wait for subscription message
-                await websocket.receive_json()
-                # Process subscription if necessary
+                message = await websocket.receive_json()
+                message_type = message.get("type") if isinstance(message, dict) else None
+                if message_type == "ping":
+                    await websocket.send_json({"type": "pong", "payload": {}})
+                elif message_type == "hello":
+                    await websocket.send_json({
+                        "type": "hello_ack",
+                        "payload": {"service": "tradiba-api"},
+                    })
         except WebSocketDisconnect:
             ws_module.ws_manager.disconnect(websocket)
-            
+        except Exception:
+            ws_module.ws_manager.disconnect(websocket)
+            try:
+                await websocket.close(code=1011)
+            except Exception:
+                pass
+
     return app
 
-# Main entry point for uvicorn etc
 app = create_app()
