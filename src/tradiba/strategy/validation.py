@@ -3,7 +3,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 import math
-from typing import Mapping, Any
+from typing import Any, Mapping
 
 from .models import SignalSide, TradingSignal
 
@@ -16,7 +16,19 @@ class SignalValidationPolicy:
     max_signal_age: timedelta = timedelta(minutes=15)
     max_future_skew: timedelta = timedelta(seconds=5)
     max_entry_deviation: float = 0.02
-    allowed_symbols: frozenset[str] = frozenset({"XAUUSD", "XAGUSD"})
+    allowed_symbols: frozenset[str] = frozenset(
+        {
+            "XAUUSD",
+            "XAGUSD",
+            "EURUSD",
+            "GBPUSD",
+            "USDJPY",
+            "USDCHF",
+            "USDCAD",
+            "AUDUSD",
+            "NZDUSD",
+        }
+    )
     require_market_data: bool = False
 
 
